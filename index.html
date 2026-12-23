@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>BI Food Service · versão para celular</title>
+<style>
+  /* Mesma técnica do relatorio-tela-cheia.html, ajustada para o palco vertical:
+     o iframe é mais alto que a janela (corta a barra do Power BI) e a tela cheia é pedida dentro do clique. */
+  :root {
+    --barra: 61px;        /* barra do Power BI medida no embed: 24 (zoom) + 37 (logo). Ajuste fino: ?barra=NN no endereço */
+    --lp: 412;            /* proporção da página do relatório: largura */
+    --ap: 780;            /* proporção da página do relatório: altura  */
+    --fundo: #040b14;     /* mesma cor de fundo do relatório */
+    --faixa: 0px;         /* faixa do botão Fechar: só existe onde não há tela cheia (iPhone) */
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fundo); font-family: "Segoe UI", system-ui, sans-serif; color: #E8EEF5; }
+
+  #inicio { height: 100%; display: grid; place-items: center; }
+  #abrir { height: 52px; padding: 0 30px; font: 600 17px "Segoe UI", system-ui, sans-serif; border: 0; border-radius: 14px;
+           background: linear-gradient(135deg, #8AD4FF, #5AAEEB); color: #04121f; cursor: pointer; }
+
+  #tela { display: none; position: fixed; inset: 0; background: var(--fundo); place-items: center; }
+  #tela.ativa { display: grid; }
+
+  /* Janela visível: mantém a proporção do relatório e corta o que passar.
+     dvh mede só a área visível (sem a barra de endereço do navegador do celular); vh fica como reserva. */
+  .janela { position: relative; overflow: hidden;
+            width:  min(100vw, calc(100vh * var(--lp) / var(--ap)));
+            height: min(100vh, calc(100vw * var(--ap) / var(--lp)));
+            width:  min(100vw, calc((100dvh - var(--faixa)) * var(--lp) / var(--ap)));
+            height: min(100dvh - var(--faixa), calc(100vw * var(--ap) / var(--lp))); }
+
+  /* O iframe é mais alto que a janela: a barra fica fora da área visível */
+  .janela iframe { position: absolute; top: 0; left: 0; width: 100%;
+                   height: calc(100% + var(--barra)); border: 0; display: block; }
+
+  /* Cobre a tela de carregamento */
+  #capa { position: absolute; inset: 0; display: grid; place-items: center;
+          background: var(--fundo); color: #8FA3B8; transition: opacity .4s; }
+  #capa.oculta { opacity: 0; pointer-events: none; }
+
+  /* Fechar: necessário no iPhone, que não tem tela cheia (nem Esc) para página comum */
+  #fechar { display: none; position: fixed; left: 0; right: 0; top: 0; height: 44px; border: 0; border-bottom: 1px solid rgba(138,212,255,.2);
+            background: #07121f; color: #8AD4FF; font: 600 15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+  #tela.semcheia { --faixa: 44px; align-items: end; }
+  #tela.semcheia #fechar { display: block; }
+</style>
+</head>
+<body>
+
+<div id="inicio"><button id="abrir">Abrir no celular</button></div>
+
+<div id="tela">
+  <div class="janela">
+    <iframe id="relatorio" title="BI Food Service · versão para celular" allowfullscreen referrerpolicy="no-referrer"></iframe>
+    <div id="capa">Carregando…</div>
+  </div>
+  <button id="fechar">× Fechar</button>
+</div>
+
+<script>
+  // 1) Link público: Arquivo > Inserir relatório > Publicar na Web. Também vale abrir esta página com ?u=<link>.
+  const LINK_PUBLICO = 'https://app.powerbi.com/view?r=eyJrIjoiODVmNjY1NzAtZTIzYS00YmM5LWFmZDEtOWUxMTk2ODIzMDQ2IiwidCI6IjA1ZDRmYmVjLThkYmItNGQyZi1iZTJiLTlhODlhODNjZjljNSJ9';
+  // 2) ID da página (vazio = página inicial). A versão mobile tem uma página só: pode ficar vazio.
+  const PAGINA = 'fm1app00000000000001';
+  // 3) Tempo extra da capa depois que o iframe carrega (ms)
+  const ESPERA_CAPA = 4000;
+
+  const parametros = new URLSearchParams(location.search);
+  const tela = document.getElementById('tela');
+  const inicio = document.getElementById('inicio');
+  const quadro = document.getElementById('relatorio');
+  const capa = document.getElementById('capa');
+  if (parametros.get('barra')) document.documentElement.style.setProperty('--barra', parametros.get('barra') + 'px');
+
+  function montarUrl() {
+    const url = new URL(parametros.get('u') || LINK_PUBLICO);
+    if (PAGINA) url.searchParams.set('pageName', PAGINA);
+    return url.toString();
+  }
+
+  function voltar() {
+    tela.classList.remove('ativa');
+    inicio.style.display = '';
+  }
+
+  document.getElementById('abrir').addEventListener('click', async () => {
+    let url;
+    try { url = montarUrl(); }
+    catch { alert('Preencha LINK_PUBLICO no código ou abra com ?u=link.'); return; }
+
+    inicio.style.display = 'none';
+    tela.classList.add('ativa');
+
+    if (!quadro.src) {
+      quadro.addEventListener('load', () =>
+        setTimeout(() => capa.classList.add('oculta'), ESPERA_CAPA), { once: true });
+      quadro.src = url;
+    }
+
+    // Tela cheia só funciona dentro do clique do usuário. No iPhone não existe: o painel ocupa a janela toda.
+    try {
+      await tela.requestFullscreen();
+      // no Android, mantém em pé enquanto estiver em tela cheia (onde o navegador permitir)
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {});
+    } catch { tela.classList.add('semcheia'); /* navegador recusou ou não tem tela cheia: mostra a faixa Fechar */ }
+  });
+
+  document.getElementById('fechar').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen(); else voltar();
+  });
+
+  // Esc ou o gesto de voltar sai da tela cheia e retorna ao botão
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) voltar(); });
+</script>
+</body>
+</html>
